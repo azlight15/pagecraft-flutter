@@ -2,10 +2,6 @@
 
 基于 Dart / Flutter（适配 Flutter 3.50+ `material_ui`）构建的可视化网页搭建器，与 C# / Web 版 JSON v3 存档完全互通。
 
-## 开发作者
-
-此项目由MiniMax M3.1-Flash（前期）、Gemini 4 Hydrogen（后期，即该版）开发，ChatGPT 6 Luna、MiniMax M4测试
-
 ## 快速运行（Windows / IntelliJ IDEA）
 
 1. 将项目解压到纯英文路径（例如 `C:\dev\pagecraft-flutter`），避免中文或 OneDrive 同步路径导致 CMake 编译失败。
@@ -26,10 +22,9 @@ flutter run -d windows
 - **完整导出与存档**：支持自动保存与损坏存档备份恢复，支持 JSON v3 导入/导出、单页 HTML（自动内联本地图片）与整站 ZIP（自动打包本地资源），导出后可直接定位文件所在目录。
 - **桌面快捷键**：`Ctrl+Z/Y`（撤销/重做）、`Ctrl+S`（保存）、`Ctrl+Shift+S`（导出 JSON）、`Ctrl+C/V/D`（跨窗口复制/粘贴/复刻）、`Ctrl+↑/↓`（调整层级）、`Ctrl+±/0`（缩放）、`Ctrl+P / F5`（预览）、`Delete`（删除）。
 
-## 字体声明
+## 字体与版权声明
 
-本项目界面使用了 **MiSans** 字体（版权所有：小米科技有限责任公司 Xiaomi Inc.）。
-MiSans 字体依据《[MiSans 字体知识产权许可协议](https://hyperos.mi.com/font-download/MiSans%E5%AD%97%E4%BD%93%E7%9F%A5%E8%AF%86%E4%BA%A7%E6%9D%83%E8%AE%B8%E5%8F%AF%E5%8D%8F%E8%AE%AE.pdf)》授权使用：
-- 允许在应用程序中免费嵌入与商用，但需在软件中注明使用了 MiSans 字体并保留本版权声明。
-- 不得对字体进行改编或二次开发，也不得将字体文件单独重新分发或售卖。
-- 官方下载与完整协议：https://hyperos.mi.com/font/zh/download/
+本项目界面使用了 **MiSans** 字体（版权所有：小米科技有限责任公司 Xiaomi Inc.），依据《[MiSans 字体知识产权许可协议](https://hyperos.mi.com/font-download/MiSans%E5%AD%97%E4%BD%93%E7%9F%A5%E8%AF%86%E4%BA%A7%E6%9D%83%E8%AE%B8%E5%8F%AF%E5%8D%8F%E8%AE%AE.pdf)》授权使用（详情见根目录 `NOTICE`）。
+
+- 为遵守许可协议中「不得单独重新分发字体原文件」的要求，`.gitignore` 已忽略 `assets/fonts/*.ttf`。
+- 从 Git 仓库克隆后首次本地构建时，请前往 [小米 MiSans 官网](https://hyperos.mi.com/font/zh/download/) 下载字体，并将 `MiSans-Regular.ttf` 与 `MiSans-Bold.ttf` 放入 `assets/fonts/` 目录。
