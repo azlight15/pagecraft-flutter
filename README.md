@@ -2,7 +2,7 @@
 
 基于 Dart / Flutter（适配 Flutter 3.50+ `material_ui`）构建的可视化网页搭建器，与 C# / Web 版 JSON v3 存档完全互通。
 
-##开发作者
+## 开发作者
 
 此项目由MiniMax M3.1-Flash（前期）、Gemini 4 Hydrogen（后期）开发，ChatGPT 6 Luna、MiniMax M4测试
 
