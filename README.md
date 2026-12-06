@@ -4,7 +4,7 @@
 
 ## 开发作者
 
-此项目由MiniMax M3.1-Flash（前期）、Gemini 4 Hydrogen（后期，即flutter版）开发，ChatGPT 6 Luna、MiniMax M4测试
+此项目由MiniMax M3.1-Flash（前期）、Gemini 4 Hydrogen（后期，即该版）开发，ChatGPT 6 Luna、MiniMax M4测试
 
 ## 快速运行（Windows / IntelliJ IDEA）
 
