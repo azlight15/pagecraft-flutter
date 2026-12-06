@@ -25,3 +25,11 @@ flutter run -d windows
 - **多页面与响应式**：桌面 / 平板（768px） / 手机（390px）切换预览，手机端分栏自动纵向堆叠；支持一键设为首页、页面模板与导航栏自动跳转。
 - **完整导出与存档**：支持自动保存与损坏存档备份恢复，支持 JSON v3 导入/导出、单页 HTML（自动内联本地图片）与整站 ZIP（自动打包本地资源），导出后可直接定位文件所在目录。
 - **桌面快捷键**：`Ctrl+Z/Y`（撤销/重做）、`Ctrl+S`（保存）、`Ctrl+Shift+S`（导出 JSON）、`Ctrl+C/V/D`（跨窗口复制/粘贴/复刻）、`Ctrl+↑/↓`（调整层级）、`Ctrl+±/0`（缩放）、`Ctrl+P / F5`（预览）、`Delete`（删除）。
+
+## 字体声明
+
+本项目界面使用了 **MiSans** 字体（版权所有：小米科技有限责任公司 Xiaomi Inc.）。
+MiSans 字体依据《[MiSans 字体知识产权许可协议](https://hyperos.mi.com/font-download/MiSans%E5%AD%97%E4%BD%93%E7%9F%A5%E8%AF%86%E4%BA%A7%E6%9D%83%E8%AE%B8%E5%8F%AF%E5%8D%8F%E8%AE%AE.pdf)》授权使用：
+- 允许在应用程序中免费嵌入与商用，但需在软件中注明使用了 MiSans 字体并保留本版权声明。
+- 不得对字体进行改编或二次开发，也不得将字体文件单独重新分发或售卖。
+- 官方下载与完整协议：https://hyperos.mi.com/font/zh/download/
