@@ -119,6 +119,7 @@ class PropsPanel extends StatelessWidget {
                 value: page.name,
                 onChanged: onPageNameChanged,
               ),
+
               const SizedBox(height: 12),
               Text('页面背景色', style: TextStyle(fontSize: 12, color: t.muted)),
               const SizedBox(height: 5),
@@ -270,6 +271,86 @@ class PropsPanel extends StatelessWidget {
             key: ValueKey(c.id),
             padding: const EdgeInsets.all(12),
             children: [
+              if (page.doc.children.any((ch) => ch.id == c.id)) ...[
+                _sectionTitle('自由画布坐标与尺寸'),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('X', style: TextStyle(fontSize: 11.5, color: t.muted)),
+                          const SizedBox(height: 4),
+                          PcNumber(
+                            theme: t,
+                            value: c.n('x', 24).round(),
+                            min: 0,
+                            max: 2400,
+                            onChanged: (v) => onChanged('x', v.toDouble()),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Y', style: TextStyle(fontSize: 11.5, color: t.muted)),
+                          const SizedBox(height: 4),
+                          PcNumber(
+                            theme: t,
+                            value: c.n('y', 24).round(),
+                            min: 0,
+                            max: 4000,
+                            onChanged: (v) => onChanged('y', v.toDouble()),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('宽度', style: TextStyle(fontSize: 11.5, color: t.muted)),
+                          const SizedBox(height: 4),
+                          PcNumber(
+                            theme: t,
+                            value: c.n('freeW', 280).round(),
+                            min: 48,
+                            max: 1600,
+                            onChanged: (v) => onChanged('freeW', v.toDouble()),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('高度', style: TextStyle(fontSize: 11.5, color: t.muted)),
+                          const SizedBox(height: 4),
+                          PcNumber(
+                            theme: t,
+                            value: c.n('freeH', 80).round(),
+                            min: 28,
+                            max: 1600,
+                            onChanged: (v) => onChanged('freeH', v.toDouble()),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+              ],
               if (c.type == 'table') ...[
                 _sectionTitle('表格行列快捷操作'),
                 const SizedBox(height: 8),

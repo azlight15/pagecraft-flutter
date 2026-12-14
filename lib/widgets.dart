@@ -35,32 +35,35 @@ class _PcButtonState extends State<PcButton> {
     Color fg;
     Color bd;
     if (widget.primary) {
-      bg = _hover ? t.accent2 : t.accent;
+      bg = _hover ? Color.alphaBlend(t.onAccent.withValues(alpha: 0.08), t.accent) : t.accent;
       fg = t.onAccent;
       bd = bg;
     } else if (widget.active) {
-      bg = t.accent;
-      fg = t.onAccent;
-      bd = t.accent;
+      bg = _hover ? Color.alphaBlend(t.onPrimaryContainer.withValues(alpha: 0.08), t.primaryContainer) : t.primaryContainer;
+      fg = t.onPrimaryContainer;
+      bd = t.primaryContainer;
     } else {
       bg = _hover ? t.panel3 : t.panel2;
       fg = _hover ? t.accent : t.text;
-      bd = _hover ? t.accent : t.border;
+      bd = _hover ? t.accent.withValues(alpha: 0.65) : t.border;
     }
 
     final enabled = widget.onPressed != null;
+    final radius = (widget.primary || widget.active) ? 18.0 : 10.0;
     return Material(
       color: enabled ? bg : t.panel2.withValues(alpha: 0.5),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(6),
-        side: widget.primary ? BorderSide.none : BorderSide(color: enabled ? bd : t.border.withValues(alpha: 0.5), width: 1),
+        borderRadius: BorderRadius.circular(radius),
+        side: (widget.primary || widget.active)
+            ? BorderSide.none
+            : BorderSide(color: enabled ? bd : t.border.withValues(alpha: 0.5), width: 1),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: widget.onPressed,
         onHover: (v) => setState(() => _hover = v),
-        splashColor: t.accent.withValues(alpha: 0.18),
-        hoverColor: Colors.transparent,
+        splashColor: t.accent.withValues(alpha: 0.16),
+        hoverColor: t.accent.withValues(alpha: 0.06),
         child: Container(
           height: widget.height,
           padding: widget.padding,
@@ -142,8 +145,11 @@ class _PcInputState extends State<PcInput> {
           ? null
           : BoxDecoration(
               color: t.panel2,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: _focus.hasFocus ? t.accent : t.border),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: _focus.hasFocus ? t.accent : t.border,
+                width: _focus.hasFocus ? 1.5 : 1,
+              ),
             ),
       child: TextField(
         controller: _ctrl,
@@ -187,7 +193,7 @@ class PcNumber extends StatelessWidget {
       height: 30,
       decoration: BoxDecoration(
         color: t.panel2,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: t.border),
       ),
       child: Row(
@@ -267,7 +273,7 @@ class PcSelect extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(
           color: t.panel2,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(10),
           border: Border.all(color: t.border),
         ),
         child: Row(
@@ -304,21 +310,42 @@ class PcSegmented extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const SizedBox(width: 2),
-          PcButton(
-            text: items[i],
-            theme: theme,
-            active: i == index,
-            height: 28,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            onPressed: () => onChanged(i),
-          ),
+    final t = theme;
+    return Container(
+      height: 30,
+      decoration: BoxDecoration(
+        color: t.panel2,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: t.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) Container(width: 1, height: 18, color: t.border),
+            Material(
+              color: i == index ? t.primaryContainer : Colors.transparent,
+              child: InkWell(
+                onTap: () => onChanged(i),
+                child: Container(
+                  height: 30,
+                  padding: const EdgeInsets.symmetric(horizontal: 11),
+                  alignment: Alignment.center,
+                  child: Text(
+                    items[i],
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: i == index ? t.onPrimaryContainer : t.text,
+                      fontWeight: i == index ? FontWeight.w600 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -339,7 +366,7 @@ Future<Color?> showPcColorDialog(BuildContext context, PcTheme theme, Color init
       builder: (ctx, setSt) => AlertDialog(
         backgroundColor: theme.panel,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: theme.border),
         ),
         title: Text('选择颜色', style: TextStyle(fontSize: 14, color: theme.text)),

@@ -1,8 +1,11 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pagecraft/app.dart';
 import 'package:pagecraft/catalog.dart';
 import 'package:pagecraft/export.dart';
 import 'package:pagecraft/model.dart';
+import 'package:pagecraft/theme.dart';
 
 void main() {
   test('ProjectModel JSON v3 roundtrip and default backfill', () {
@@ -101,6 +104,27 @@ void main() {
     );
     final html = Exporter.pageHtml(pg, {'p1': 'index.html'}, const {});
     expect(html.contains('onmouseover='), isFalse);
+  });
+
+  test('parseCssColor supports hex, rgb/rgba, and named colors', () {
+    const fallback = Color(0xFF123456);
+    expect(parseCssColor('#abc', fallback), const Color(0xFFAABBCC));
+    expect(parseCssColor('rgba(255, 0, 128, 0.5)', fallback).toARGB32(), const Color.fromARGB(128, 255, 0, 128).toARGB32());
+    expect(parseCssColor('rgb(10, 20, 30)', fallback), const Color(0xFF0A141E));
+    expect(parseCssColor('blue', fallback), const Color(0xFF0000FF));
+    expect(parseCssColor('transparent', fallback), const Color(0x00000000));
+  });
+
+  test('Exporter outputs absolute positioning for freeform pages', () {
+    final btn = Catalog.create('button', {'text': '自由按钮', 'x': 120.0, 'y': 80.0, 'freeW': 160.0, 'freeH': 48.0});
+    final pg = PageModel(
+      id: 'p1',
+      name: '自由页',
+      doc: Comp(id: 'root', type: 'page', children: [btn]),
+    );
+    final html = Exporter.pageHtml(pg, {'p1': 'index.html'}, const {});
+    expect(html.contains('class="pc-free-stage"'), isTrue);
+    expect(html.contains('position:absolute;left:120px;top:80px;width:160px;height:48px;'), isTrue);
   });
 
   testWidgets('PageCraftApp smoke test and basic interactions', (WidgetTester tester) async {

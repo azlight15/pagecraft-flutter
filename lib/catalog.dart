@@ -350,7 +350,7 @@ class Catalog {
     const keepKeys = {
       'text', 'src', 'alt', 'href', 'linkMode', 'linkPage',
       'placeholder', 'value', 'options', 'items', 'header', 'rows', 'logo', 'links',
-      'hidden', 'locked',
+      'hidden', 'locked', 'x', 'y', 'freeW', 'freeH',
     };
     final preserved = <String, dynamic>{};
     for (final k in keepKeys) {
@@ -360,6 +360,56 @@ class Catalog {
       ..clear()
       ..addAll(def.p)
       ..addAll(preserved);
+  }
+
+  static (double w, double h) defaultFreeSize(Comp c) {
+    switch (c.type) {
+      case 'navbar':
+        return (960.0, 64.0);
+      case 'heading':
+        return (420.0, 68.0);
+      case 'text':
+        return (420.0, 84.0);
+      case 'button':
+        return (140.0, 46.0);
+      case 'image':
+        return (320.0, 200.0);
+      case 'video':
+        return (420.0, 240.0);
+      case 'card':
+      case 'group':
+      case 'columns':
+        return (440.0, 220.0);
+      case 'table':
+        return (480.0, 180.0);
+      case 'list':
+        return (320.0, 140.0);
+      case 'divider':
+        return (400.0, 24.0);
+      case 'spacer':
+        return (200.0, 40.0);
+      case 'textarea':
+        return (320.0, 110.0);
+      default:
+        return (280.0, 52.0);
+    }
+  }
+
+  static void initFreeDefaults(Comp doc) {
+    var cursorY = 24.0;
+    for (final ch in doc.children) {
+      final defSize = defaultFreeSize(ch);
+      ch.p['freeW'] ??= defSize.$1;
+      ch.p['freeH'] ??= defSize.$2;
+      ch.p['x'] ??= 24.0;
+      if (!ch.p.containsKey('y')) {
+        ch.p['y'] = cursorY;
+        cursorY += ch.n('freeH', defSize.$2) + 20.0;
+      } else {
+        final bottom = ch.n('y', 24.0) + ch.n('freeH', defSize.$2) + 20.0;
+        if (bottom > cursorY) cursorY = bottom;
+      }
+    }
   }
 
   static void fillDefaults(Comp c) {
@@ -374,10 +424,13 @@ class Catalog {
     for (final ch in c.children) {
       fillDefaults(ch);
     }
+    if (c.type == 'page') {
+      initFreeDefaults(c);
+    }
   }
 
   static ProjectModel demoProject() {
-    final cols = create('columns', {'gap': 20.0, 'padding': 20.0});
+    final cols = create('columns', {'gap': 20.0, 'padding': 12.0, 'x': 24.0, 'y': 296.0, 'freeW': 840.0, 'freeH': 260.0});
     cols.children = [
       create('column')
         ..children.add(create('card', {'bg': '#ffffff'})
@@ -406,12 +459,12 @@ class Catalog {
       id: 'pg_home',
       name: '首页',
       doc: Comp(id: 'root', type: 'page', children: [
-        create('navbar', {'logo': 'Nova 科技', 'links': ['首页', '产品', '方案', '定价', '联系']}),
-        create('heading', {'text': '三步搭建属于你的落地页', 'fontSize': 36.0, 'fontWeight': '700', 'align': 'center', 'padding': 44.0, 'color': '#0f172a'}),
-        create('text', {'text': '无需写一行代码，拖拽即所得。选中任意组件，在右侧实时调整样式，所见即所得。', 'align': 'center', 'color': '#6b7280', 'fontSize': 17.0, 'padding': 6.0}),
+        create('navbar', {'logo': 'Nova 科技', 'links': ['首页', '产品', '方案', '定价', '联系'], 'x': 24.0, 'y': 20.0, 'freeW': 840.0, 'freeH': 64.0}),
+        create('heading', {'text': '三步搭建属于你的落地页', 'fontSize': 36.0, 'fontWeight': '700', 'align': 'center', 'padding': 16.0, 'color': '#0f172a', 'x': 100.0, 'y': 108.0, 'freeW': 680.0, 'freeH': 96.0}),
+        create('text', {'text': '无需写一行代码，拖拽即所得。选中任意组件，在右侧实时调整样式，所见即所得。', 'align': 'center', 'color': '#6b7280', 'fontSize': 17.0, 'padding': 6.0, 'x': 120.0, 'y': 212.0, 'freeW': 640.0, 'freeH': 64.0}),
         cols,
-        create('divider', {'padding': 18.0}),
-        create('text', {'text': '© 2026 PageCraft · Flutter 桌面版', 'align': 'center', 'color': '#9ca3af', 'fontSize': 13.0, 'padding': 6.0}),
+        create('divider', {'padding': 8.0, 'x': 24.0, 'y': 576.0, 'freeW': 840.0, 'freeH': 24.0}),
+        create('text', {'text': '© 2026 PageCraft · Flutter 桌面版', 'align': 'center', 'color': '#9ca3af', 'fontSize': 13.0, 'padding': 6.0, 'x': 180.0, 'y': 612.0, 'freeW': 520.0, 'freeH': 40.0}),
       ]),
     );
 
@@ -419,11 +472,14 @@ class Catalog {
       id: 'pg_about',
       name: '关于我们',
       doc: Comp(id: 'root', type: 'page', children: [
-        create('heading', {'text': '关于我们', 'fontSize': 34.0, 'fontWeight': '700', 'padding': 40.0, 'color': '#0f172a'}),
-        create('text', {'text': '这是项目的第二个页面。左侧「页面」标签页可以新建、切换、重命名、删除页面；选中组件后，在右侧「跳转」属性里可以让它指向项目内的其它页面。', 'color': '#4b5563', 'padding': 8.0}),
-        create('button', {'text': '返回首页', 'width': 'auto', 'linkMode': 'internal', 'linkPage': 'pg_home'}),
+        create('heading', {'text': '关于我们', 'fontSize': 34.0, 'fontWeight': '700', 'padding': 16.0, 'color': '#0f172a', 'x': 40.0, 'y': 32.0, 'freeW': 640.0, 'freeH': 88.0}),
+        create('text', {'text': '这是项目的第二个页面。左侧「页面」标签页可以新建、切换、重命名、删除页面；选中组件后，在右侧「跳转」属性里可以让它指向项目内的其它页面。', 'color': '#4b5563', 'padding': 8.0, 'x': 40.0, 'y': 132.0, 'freeW': 720.0, 'freeH': 96.0}),
+        create('button', {'text': '返回首页', 'width': 'auto', 'linkMode': 'internal', 'linkPage': 'pg_home', 'x': 40.0, 'y': 248.0, 'freeW': 140.0, 'freeH': 46.0}),
       ]),
     );
+
+    initFreeDefaults(home.doc);
+    initFreeDefaults(about.doc);
 
     return ProjectModel(
       name: '我的站点',

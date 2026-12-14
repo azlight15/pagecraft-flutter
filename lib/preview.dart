@@ -176,32 +176,52 @@ class _PreviewDialogState extends State<PreviewDialog> {
                         ),
                       ],
                     ),
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: pg.doc.children
-                          .map(
-                            (ch) => CompRenderer(
-                              comp: ch,
-                              theme: t,
-                              previewMode: true,
-                              onNavigatePage: (targetId) {
-                                if (targetId.startsWith('name:')) {
-                                  final targetName = targetId.substring(5).trim();
-                                  for (final p in widget.project.pages) {
-                                    if (p.name.trim() == targetName) {
-                                      setState(() => _pageId = p.id);
-                                      return;
-                                    }
-                                  }
-                                } else if (widget.project.pages.any((p) => p.id == targetId)) {
-                                  setState(() => _pageId = targetId);
-                                }
-                              },
-                            ),
-                          )
-                          .toList(),
-                    ),
+                    padding: EdgeInsets.zero,
+                    child: () {
+                      void handleNav(String targetId) {
+                        if (targetId.startsWith('name:')) {
+                          final targetName = targetId.substring(5).trim();
+                          for (final p in widget.project.pages) {
+                            if (p.name.trim() == targetName) {
+                              setState(() => _pageId = p.id);
+                              return;
+                            }
+                          }
+                        } else if (widget.project.pages.any((p) => p.id == targetId)) {
+                          setState(() => _pageId = targetId);
+                        }
+                      }
+                      var maxBottom = 580.0;
+                      for (final ch in pg.doc.children) {
+                        if (ch.p['hidden'] == true) continue;
+                        final b = ch.n('y', 24) + ch.n('freeH', 80) + 40;
+                        if (b > maxBottom) maxBottom = b;
+                      }
+                      return SizedBox(
+                        height: maxBottom,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            for (final ch in pg.doc.children)
+                              if (ch.p['hidden'] != true)
+                                Positioned(
+                                  left: ch.n('x', 24),
+                                  top: ch.n('y', 24),
+                                  width: ch.n('freeW', 280),
+                                  height: ch.n('freeH', 80),
+                                  child: ClipRect(
+                                    child: CompRenderer(
+                                      comp: ch,
+                                      theme: t,
+                                      previewMode: true,
+                                      onNavigatePage: handleNav,
+                                    ),
+                                  ),
+                                ),
+                          ],
+                        ),
+                      );
+                    }(),
                   ),
                 ),
               ),

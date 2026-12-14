@@ -83,9 +83,15 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
       final themeFile = File(p.join(dir.path, 'theme.txt'));
       _themePath = themeFile.path;
       if (await themeFile.exists()) {
-        final tName = (await themeFile.readAsString()).trim();
-        if (mounted && (tName == 'light' || tName == 'dark')) {
-          setState(() => _theme = tName == 'light' ? PcTheme.light : PcTheme.dark);
+        final rawTheme = (await themeFile.readAsString()).trim();
+        final parts = rawTheme.split(':');
+        final mode = parts.first;
+        final seed = parts.length > 1 ? parts[1] : 'indigo';
+        if (mounted && (mode == 'light' || mode == 'dark')) {
+          setState(() => _theme = PcTheme.fromSeed(
+                brightness: mode == 'light' ? Brightness.light : Brightness.dark,
+                seedKey: seed,
+              ));
         }
       }
 
@@ -151,7 +157,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
       try {
         final f = File(path);
         await f.parent.create(recursive: true);
-        await f.writeAsString(next.name, flush: true);
+        await f.writeAsString('${next.name}:${next.seedKey}', flush: true);
       } catch (_) {
         // 忽略主题写入失败
       }
@@ -253,10 +259,10 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
         behavior: SnackBarBehavior.floating,
         width: actionLabel != null ? 360 : 280,
         duration: Duration(seconds: actionLabel != null ? 4 : 2),
-        backgroundColor: t.panel,
+        backgroundColor: t.panel3,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
-          side: BorderSide(color: t.accent),
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: t.border),
         ),
         content: Text(msg, style: TextStyle(fontSize: 12.5, color: t.text)),
         action: actionLabel != null && onAction != null
@@ -377,20 +383,13 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
       _commitChange();
       return;
     }
-    if (sel != null) {
-      final parent = doc.parentOf(sel.id) ?? doc;
-      if (parent.id != doc.id && _isLockedOrAncestorLocked(parent.id)) {
-        _showToast('所在容器已锁定，请先解锁');
-        return;
-      }
-      final comp = Catalog.create(type);
-      final idx = parent.children.indexWhere((c) => c.id == sel.id);
-      parent.children.insert(idx + 1, comp);
-      setState(() => _selectedId = comp.id);
-      _commitChange();
-      return;
-    }
     final comp = Catalog.create(type);
+    final sz = Catalog.defaultFreeSize(comp);
+    final offset = (doc.children.length % 6) * 28.0;
+    comp.p['x'] = 32.0 + offset;
+    comp.p['y'] = 32.0 + offset;
+    comp.p['freeW'] = sz.$1;
+    comp.p['freeH'] = sz.$2;
     doc.children.add(comp);
     setState(() => _selectedId = comp.id);
     _commitChange();
@@ -568,24 +567,22 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
         _showToast('容器已锁定，请先解锁');
         return;
       }
-    } else if (sel != null) {
-      final parent = doc.parentOf(sel.id) ?? doc;
-      if (parent.id != doc.id && _isLockedOrAncestorLocked(parent.id)) {
-        _showToast('所在容器已锁定，请先解锁');
-        return;
-      }
+      final copy = source.deepCopy();
+      setState(() {
+        sel.children.add(copy);
+        _selectedId = copy.id;
+      });
+      _commitChange();
+      return;
     }
     final copy = source.deepCopy();
+    final sz = Catalog.defaultFreeSize(copy);
+    copy.p['x'] = (copy.n('x', 24) + 24).clamp(0.0, 2000.0);
+    copy.p['y'] = (copy.n('y', 24) + 24).clamp(0.0, 3600.0);
+    copy.p['freeW'] ??= sz.$1;
+    copy.p['freeH'] ??= sz.$2;
     setState(() {
-      if (sel != null && Catalog.isContainer(sel.type)) {
-        sel.children.add(copy);
-      } else if (sel != null) {
-        final parent = doc.parentOf(sel.id) ?? doc;
-        final idx = parent.children.indexWhere((c) => c.id == sel.id);
-        parent.children.insert(idx + 1, copy);
-      } else {
-        doc.children.add(copy);
-      }
+      doc.children.add(copy);
       _selectedId = copy.id;
     });
     _commitChange();
@@ -653,6 +650,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
 
   void _addPage() {
     final pg = PageModel(id: newId(), name: '页面 ${_project.pages.length + 1}');
+    Catalog.initFreeDefaults(pg.doc);
     setState(() {
       _project.pages.add(pg);
       _project.currentPageId = pg.id;
@@ -668,9 +666,9 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
         id: newId(),
         name: '联系我们',
         doc: Comp(id: 'root', type: 'page', children: [
-          Catalog.create('navbar', {'logo': _project.name, 'links': ['首页', '产品', '联系']}),
-          Catalog.create('heading', {'text': '联系我们', 'fontSize': 32.0, 'align': 'center', 'padding': 28.0}),
-          Catalog.create('card', {'padding': 24.0})
+          Catalog.create('navbar', {'logo': _project.name, 'links': ['首页', '产品', '联系'], 'x': 24.0, 'y': 20.0, 'freeW': 840.0, 'freeH': 64.0}),
+          Catalog.create('heading', {'text': '联系我们', 'fontSize': 32.0, 'align': 'center', 'padding': 12.0, 'x': 180.0, 'y': 104.0, 'freeW': 520.0, 'freeH': 76.0}),
+          Catalog.create('card', {'padding': 24.0, 'x': 180.0, 'y': 192.0, 'freeW': 520.0, 'freeH': 410.0})
             ..children.addAll([
               Catalog.create('input', {'placeholder': '您的姓名'}),
               Catalog.create('spacer', {'height': 12.0}),
@@ -687,13 +685,11 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
         id: newId(),
         name: '个人主页',
         doc: Comp(id: 'root', type: 'page', children: [
-          Catalog.create('navbar', {'logo': 'Alex Studio', 'links': ['首页', '作品', '关于']}),
-          Catalog.create('heading', {'text': '你好，我是独立设计师与开发者', 'fontSize': 34.0, 'align': 'center', 'padding': 36.0}),
-          Catalog.create('text', {'text': '专注于简洁、高效的桌面与 Web 产品体验设计。', 'align': 'center', 'color': '#6b7280'}),
-          Catalog.create('spacer', {'height': 16.0}),
-          Catalog.create('button', {'text': '查看作品集', 'width': 'auto', 'align': 'center'}),
-          Catalog.create('spacer', {'height': 24.0}),
-          Catalog.create('columns', {'gap': 16.0, 'padding': 12.0})
+          Catalog.create('navbar', {'logo': 'Alex Studio', 'links': ['首页', '作品', '关于'], 'x': 24.0, 'y': 20.0, 'freeW': 840.0, 'freeH': 64.0}),
+          Catalog.create('heading', {'text': '你好，我是独立设计师与开发者', 'fontSize': 34.0, 'align': 'center', 'padding': 16.0, 'x': 100.0, 'y': 108.0, 'freeW': 680.0, 'freeH': 92.0}),
+          Catalog.create('text', {'text': '专注于简洁、高效的桌面与 Web 产品体验设计。', 'align': 'center', 'color': '#6b7280', 'x': 140.0, 'y': 208.0, 'freeW': 600.0, 'freeH': 56.0}),
+          Catalog.create('button', {'text': '查看作品集', 'width': 'auto', 'align': 'center', 'x': 360.0, 'y': 280.0, 'freeW': 160.0, 'freeH': 48.0}),
+          Catalog.create('columns', {'gap': 16.0, 'padding': 12.0, 'x': 24.0, 'y': 352.0, 'freeW': 840.0, 'freeH': 196.0})
             ..children = [
               Catalog.create('column')
                 ..children.add(Catalog.create('card')
@@ -715,8 +711,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
         id: newId(),
         name: '登录',
         doc: Comp(id: 'root', type: 'page', props: {'bg': '#f3f4f6'}, children: [
-          Catalog.create('spacer', {'height': 48.0}),
-          Catalog.create('card', {'width': '400px', 'align': 'center', 'padding': 28.0, 'radius': 14.0})
+          Catalog.create('card', {'padding': 28.0, 'radius': 14.0, 'x': 240.0, 'y': 72.0, 'freeW': 400.0, 'freeH': 390.0})
             ..children.addAll([
               Catalog.create('heading', {'text': '欢迎回来', 'fontSize': 26.0, 'align': 'center', 'padding': 6.0}),
               Catalog.create('text', {'text': '请登录您的账号继续使用', 'align': 'center', 'color': '#6b7280', 'fontSize': 14.0}),
@@ -729,15 +724,55 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
             ]),
         ]),
       );
+    } else if (kind == 'material') {
+      final cs = PcTheme.fromSeed(brightness: Brightness.light, seedKey: _theme.seedKey).colorScheme;
+      final pri = colorToHex(cs.primary);
+      final onPri = colorToHex(cs.onPrimary);
+      final priCont = colorToHex(cs.primaryContainer);
+      final onPriCont = colorToHex(cs.onPrimaryContainer);
+      final surf = colorToHex(cs.surface);
+      final surfCont = colorToHex(cs.surfaceContainer);
+      final onSurf = colorToHex(cs.onSurface);
+      final onSurfVar = colorToHex(cs.onSurfaceVariant);
+      final outVar = colorToHex(cs.outlineVariant);
+      pg = PageModel(
+        id: newId(),
+        name: 'Material 3 展示页',
+        doc: Comp(id: 'root', type: 'page', props: {'bg': surf, 'maxWidth': '1080px'}, children: [
+          Catalog.create('navbar', {'logo': _project.name, 'bg': pri, 'color': onPri, 'links': ['首页', '特性', '关于'], 'x': 24.0, 'y': 20.0, 'freeW': 840.0, 'freeH': 64.0}),
+          Catalog.create('card', {'bg': priCont, 'border': 'transparent', 'radius': 24.0, 'padding': 32.0, 'shadow': 'none', 'x': 24.0, 'y': 108.0, 'freeW': 840.0, 'freeH': 230.0})
+            ..children.addAll([
+              Catalog.create('heading', {'text': 'Material Design 3 风格页面', 'fontSize': 34.0, 'color': onPriCont, 'align': 'center', 'padding': 6.0}),
+              Catalog.create('text', {'text': '使用动态种子色板、Tonal 容器卡片与胶囊按钮构建现代桌面与网页体验。', 'color': onPriCont, 'align': 'center', 'fontSize': 15.0}),
+              Catalog.create('spacer', {'height': 16.0}),
+              Catalog.create('button', {'text': '立即体验', 'bg': pri, 'color': onPri, 'radius': 24.0, 'padding': 12.0, 'align': 'center', 'width': 'auto'}),
+            ]),
+          Catalog.create('columns', {'gap': 16.0, 'padding': 4.0, 'x': 24.0, 'y': 362.0, 'freeW': 840.0, 'freeH': 190.0})
+            ..children = [
+              Catalog.create('column')
+                ..children.add(Catalog.create('card', {'bg': surfCont, 'border': outVar, 'radius': 18.0, 'padding': 22.0, 'shadow': 'sm'})
+                  ..children.addAll([
+                    Catalog.create('heading', {'text': 'Tonal 层级卡片', 'fontSize': 18.0, 'color': onSurf, 'padding': 4.0}),
+                    Catalog.create('text', {'text': '柔和的表面层级区分，兼顾明暗对比与可读性。', 'color': onSurfVar, 'fontSize': 14.0}),
+                  ])),
+              Catalog.create('column')
+                ..children.add(Catalog.create('card', {'bg': surfCont, 'border': outVar, 'radius': 18.0, 'padding': 22.0, 'shadow': 'sm'})
+                  ..children.addAll([
+                    Catalog.create('heading', {'text': '跨端一致导出', 'fontSize': 18.0, 'color': onSurf, 'padding': 4.0}),
+                    Catalog.create('text', {'text': '保留完整 JSON v3 结构，一键导出 HTML 与整站 ZIP。', 'color': onSurfVar, 'fontSize': 14.0}),
+                  ])),
+            ],
+        ]),
+      );
     } else {
       pg = PageModel(
         id: newId(),
         name: '产品介绍',
         doc: Comp(id: 'root', type: 'page', children: [
-          Catalog.create('navbar', {'logo': _project.name, 'links': ['首页', '特性', '定价']}),
-          Catalog.create('heading', {'text': '核心功能亮点', 'fontSize': 34.0, 'align': 'center', 'padding': 32.0}),
-          Catalog.create('text', {'text': '开箱即用的响应式布局，助力快速上线。', 'align': 'center'}),
-          Catalog.create('columns', {'gap': 16.0, 'padding': 16.0})
+          Catalog.create('navbar', {'logo': _project.name, 'links': ['首页', '特性', '定价'], 'x': 24.0, 'y': 20.0, 'freeW': 840.0, 'freeH': 64.0}),
+          Catalog.create('heading', {'text': '核心功能亮点', 'fontSize': 34.0, 'align': 'center', 'padding': 16.0, 'x': 140.0, 'y': 108.0, 'freeW': 600.0, 'freeH': 88.0}),
+          Catalog.create('text', {'text': '开箱即用的响应式布局，助力快速上线。', 'align': 'center', 'x': 160.0, 'y': 204.0, 'freeW': 560.0, 'freeH': 56.0}),
+          Catalog.create('columns', {'gap': 16.0, 'padding': 16.0, 'x': 24.0, 'y': 284.0, 'freeW': 840.0, 'freeH': 190.0})
             ..children = [
               Catalog.create('column')
                 ..children.add(Catalog.create('card')
@@ -755,6 +790,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
         ]),
       );
     }
+    Catalog.initFreeDefaults(pg.doc);
     setState(() {
       _project.pages.add(pg);
       _project.currentPageId = pg.id;
@@ -762,6 +798,67 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
     });
     _commitChange();
     _showToast('已从模板创建「${pg.name}」');
+  }
+
+  void _applyMaterial3ToCurrentPage() {
+    final cs = PcTheme.fromSeed(brightness: Brightness.light, seedKey: _theme.seedKey).colorScheme;
+    final pri = colorToHex(cs.primary);
+    final onPri = colorToHex(cs.onPrimary);
+    final surf = colorToHex(cs.surface);
+    final surfCont = colorToHex(cs.surfaceContainer);
+    final onSurf = colorToHex(cs.onSurface);
+    final onSurfVar = colorToHex(cs.onSurfaceVariant);
+    final outVar = colorToHex(cs.outlineVariant);
+
+    void applyComp(Comp c) {
+      if (c.p['locked'] != true) {
+        switch (c.type) {
+          case 'navbar':
+            c.p['bg'] = pri;
+            c.p['color'] = onPri;
+            break;
+          case 'button':
+            c.p['bg'] = pri;
+            c.p['color'] = onPri;
+            c.p['radius'] = 24.0;
+            c.p['shadow'] = 'sm';
+            break;
+          case 'card':
+            c.p['bg'] = surfCont;
+            c.p['border'] = outVar;
+            c.p['radius'] = 18.0;
+            c.p['shadow'] = 'sm';
+            break;
+          case 'heading':
+            c.p['color'] = onSurf;
+            break;
+          case 'text':
+          case 'list':
+            c.p['color'] = onSurfVar;
+            break;
+          case 'input':
+          case 'textarea':
+          case 'select':
+            c.p['bg'] = surf;
+            c.p['border'] = outVar;
+            c.p['color'] = onSurf;
+            c.p['radius'] = 12.0;
+            break;
+        }
+      }
+      for (final ch in c.children) {
+        applyComp(ch);
+      }
+    }
+
+    setState(() {
+      _currentPage.doc.p['bg'] = surf;
+      for (final ch in _currentPage.doc.children) {
+        applyComp(ch);
+      }
+    });
+    _commitChange();
+    _showToast('已为当前页套用 Material 3 配色与圆角');
   }
 
   void _duplicatePage(PageModel src) {
@@ -991,11 +1088,12 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
         title: Text('关于 PageCraft', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: t.text)),
         content: Text(
           'PageCraft · 网页搭建器（Flutter 桌面版）\n\n'
-          '• 17 种可视化组件拖拽与嵌套\n'
+          '• 16 种可视化组件拖拽与嵌套（含分栏内列）\n'
           '• 列表项 / 表格单元格 / 文本双击内联编辑\n'
           '• 多页面管理、复制与页面内链跳转\n'
           '• 桌面 / 平板 / 手机三端预览\n'
-          '• 一键导出 JSON / HTML / 整站 ZIP',
+          '• 一键导出 JSON / HTML / 整站 ZIP\n'
+          '• 界面字体：MiSans（小米科技有限责任公司）',
           style: TextStyle(fontSize: 13, color: t.muted, height: 1.6),
         ),
         actions: [
@@ -1357,20 +1455,11 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (_isTextInputFocused()) return KeyEventResult.ignored;
 
     final ctrl = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
     final shift = HardwareKeyboard.instance.isShiftPressed;
     final key = event.logicalKey;
 
-    if (ctrl && key == LogicalKeyboardKey.keyZ) {
-      shift ? _redo() : _undo();
-      return KeyEventResult.handled;
-    }
-    if (ctrl && key == LogicalKeyboardKey.keyY) {
-      _redo();
-      return KeyEventResult.handled;
-    }
     if (ctrl && key == LogicalKeyboardKey.keyS) {
       if (shift) {
         _exportJson();
@@ -1381,6 +1470,17 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
     }
     if ((ctrl && key == LogicalKeyboardKey.keyP) || key == LogicalKeyboardKey.f5) {
       _openPreview();
+      return KeyEventResult.handled;
+    }
+
+    if (_isTextInputFocused()) return KeyEventResult.ignored;
+
+    if (ctrl && key == LogicalKeyboardKey.keyZ) {
+      shift ? _redo() : _undo();
+      return KeyEventResult.handled;
+    }
+    if (ctrl && key == LogicalKeyboardKey.keyY) {
+      _redo();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.f2) {
@@ -1520,10 +1620,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
         brightness: t.isDark ? Brightness.dark : Brightness.light,
         scaffoldBackgroundColor: t.bg,
         dividerColor: t.border,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: t.accent,
-          brightness: t.isDark ? Brightness.dark : Brightness.light,
-        ),
+        colorScheme: t.colorScheme,
       ),
       home: Scaffold(
         backgroundColor: t.bg,
@@ -1554,6 +1651,41 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
                                   onQuickAdd: _insertComponent,
                                   onDropItem: _handleDrop,
                                   onUpdatePath: _updateCompPath,
+                                  onUpdateFreeRect: (compId, x, y, w, h) {
+                                    final c = _currentPage.doc.find(compId);
+                                    if (c == null || _isLockedOrAncestorLocked(compId)) return;
+                                    setState(() {
+                                      c.p['x'] = x;
+                                      c.p['y'] = y;
+                                      c.p['freeW'] = w;
+                                      c.p['freeH'] = h;
+                                    });
+                                    _commitChange();
+                                  },
+                                  onDropFree: (payload, x, y) {
+                                    final doc = _currentPage.doc;
+                                    if (payload.paletteType != null) {
+                                      final comp = Catalog.create(payload.paletteType!);
+                                      final sz = Catalog.defaultFreeSize(comp);
+                                      comp.p['x'] = x;
+                                      comp.p['y'] = y;
+                                      comp.p['freeW'] = sz.$1;
+                                      comp.p['freeH'] = sz.$2;
+                                      setState(() {
+                                        doc.children.add(comp);
+                                        _selectedId = comp.id;
+                                      });
+                                      _commitChange();
+                                    } else if (payload.compId != null) {
+                                      final c = doc.find(payload.compId!);
+                                      if (c == null || _isLockedOrAncestorLocked(c.id)) return;
+                                      setState(() {
+                                        c.p['x'] = x;
+                                        c.p['y'] = y;
+                                      });
+                                      _commitChange();
+                                    }
+                                  },
                                   onContextAction: _handleContextAction,
                                 ),
                               ),
@@ -1693,7 +1825,8 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
                   '共 $count 个组件 · 双击文字/列表/表格可原地编辑',
                   style: TextStyle(fontSize: 11, color: t.muted),
                 ),
-                const SizedBox(width: 10),
+
+                const SizedBox(width: 4),
                 InkWell(
                   onTap: () => setState(() => _showGuides = !_showGuides),
                   borderRadius: BorderRadius.circular(4),
@@ -1815,7 +1948,12 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
           PcButton(
             text: t.isDark ? '浅色' : '深色',
             theme: t,
-            onPressed: () => _setTheme(t.isDark ? PcTheme.light : PcTheme.dark),
+            onPressed: () => _setTheme(
+              PcTheme.fromSeed(
+                brightness: t.isDark ? Brightness.light : Brightness.dark,
+                seedKey: t.seedKey,
+              ),
+            ),
           ),
           const SizedBox(width: 5),
           Tooltip(message: '预览 (Ctrl+P)', child: PcButton(text: '预览', theme: t, primary: true, onPressed: _openPreview)),
@@ -1901,10 +2039,19 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
                   if (idx >= 0) _deletePage(idx);
                   break;
                 case 'dark':
-                  _setTheme(PcTheme.dark);
+                  _setTheme(PcTheme.fromSeed(brightness: Brightness.dark, seedKey: t.seedKey));
                   break;
                 case 'light':
-                  _setTheme(PcTheme.light);
+                  _setTheme(PcTheme.fromSeed(brightness: Brightness.light, seedKey: t.seedKey));
+                  break;
+                case 'seed_indigo':
+                case 'seed_amber':
+                case 'seed_teal':
+                case 'seed_rose':
+                  _setTheme(PcTheme.fromSeed(brightness: t.brightness, seedKey: act.substring(5)));
+                  break;
+                case 'apply_md3_page':
+                  _applyMaterial3ToCurrentPage();
                   break;
                 case 'audit':
                   _showAuditDialog();
@@ -1949,6 +2096,13 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
               const PopupMenuDivider(height: 8),
               _topMenuItem('dark', '深色主题', t),
               _topMenuItem('light', '浅色主题', t),
+              for (final entry in PcTheme.seedPresets.entries)
+                _topMenuItem(
+                  'seed_${entry.key}',
+                  '${t.seedKey == entry.key ? '✓ ' : '   '}配色：${entry.value.label}',
+                  t,
+                ),
+              _topMenuItem('apply_md3_page', '套用 Material 3 风格到当前页', t),
               const PopupMenuDivider(height: 8),
               _topMenuItem('audit', '项目统计与检查', t),
               _topMenuItem('shortcuts', '快捷键一览', t),
@@ -1960,7 +2114,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: t.panel2,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: t.border),
               ),
               child: Text('☰', style: TextStyle(fontSize: 13, color: t.text)),
@@ -2073,7 +2227,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: t.panel2,
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: t.border),
                 ),
                 child: Row(
@@ -2100,7 +2254,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
                 ),
                 child: InkWell(
                   onTap: () => _insertComponent(td.key),
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: BorderRadius.circular(12),
                   child: card,
                 ),
               );
@@ -2147,6 +2301,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
                       ),
                       onSelected: _addTemplatePage,
                       itemBuilder: (_) => [
+                        _topMenuItem('material', 'Material 3 展示页模板', t),
                         _topMenuItem('product', '产品介绍页模板', t),
                         _topMenuItem('contact', '联系表单页模板', t),
                         _topMenuItem('portfolio', '个人主页模板', t),
@@ -2200,8 +2355,8 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
                 margin: const EdgeInsets.only(bottom: 6),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                 decoration: BoxDecoration(
-                  color: active ? t.panel3 : t.panel2,
-                  borderRadius: BorderRadius.circular(7),
+                  color: active ? t.primaryContainer : t.panel2,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: active ? t.accent : t.border),
                 ),
                 child: Row(
@@ -2222,7 +2377,7 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12.5,
-                            color: active ? t.accent : t.text,
+                            color: active ? t.onPrimaryContainer : t.text,
                             fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                           ),
                         ),
@@ -2443,8 +2598,8 @@ class _PageCraftAppState extends State<PageCraftApp> with WidgetsBindingObserver
             margin: const EdgeInsets.only(bottom: 3),
             padding: EdgeInsets.only(left: 8.0 + depth * 14.0, right: 8, top: 6, bottom: 6),
             decoration: BoxDecoration(
-              color: active ? t.panel3 : Colors.transparent,
-              borderRadius: BorderRadius.circular(6),
+              color: active ? t.primaryContainer : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: active ? t.accent : Colors.transparent),
             ),
             child: Row(

@@ -25,6 +25,8 @@ class CanvasArea extends StatefulWidget {
   final ValueChanged<String>? onQuickAdd;
   final void Function(DragPayload payload, String targetParentId, int index) onDropItem;
   final void Function(String compId, String path, String value) onUpdatePath;
+  final void Function(String compId, double x, double y, double w, double h)? onUpdateFreeRect;
+  final void Function(DragPayload payload, double x, double y)? onDropFree;
   final void Function(String action, String? compId) onContextAction;
 
   const CanvasArea({
@@ -39,6 +41,8 @@ class CanvasArea extends StatefulWidget {
     this.onQuickAdd,
     required this.onDropItem,
     required this.onUpdatePath,
+    this.onUpdateFreeRect,
+    this.onDropFree,
     required this.onContextAction,
   });
 
@@ -50,6 +54,12 @@ class _CanvasAreaState extends State<CanvasArea> {
   String? _hoveredId;
   String? _editingId;
   String _editingPath = 'text';
+  String? _freeActiveId;
+  double _freeX = 0;
+  double _freeY = 0;
+  double _freeW = 0;
+  double _freeH = 0;
+  final GlobalKey _freeStageKey = GlobalKey();
   final TextEditingController _inlineCtrl = TextEditingController();
   late final FocusNode _inlineFocus;
 
@@ -77,6 +87,7 @@ class _CanvasAreaState extends State<CanvasArea> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.page.id != widget.page.id || !identical(oldWidget.page.doc, widget.page.doc)) {
       _editingId = null;
+      _freeActiveId = null;
     } else if (_editingId != null) {
       final ed = widget.page.doc.find(_editingId!);
       if (ed == null || ed.p['hidden'] == true || _hasLockedAncestor(_editingId!)) {
@@ -275,11 +286,17 @@ class _CanvasAreaState extends State<CanvasArea> {
         child: LayoutBuilder(
           builder: (context, viewport) {
             final availW = (viewport.maxWidth - 48).clamp(160.0, maxW);
+            var freeStageH = 640.0;
+            for (final ch in widget.page.doc.children) {
+              final cy = _freeActiveId == ch.id ? _freeY : ch.n('y', 24);
+              final chH = _freeActiveId == ch.id ? _freeH : ch.n('freeH', Catalog.defaultFreeSize(ch).$2);
+              if (cy + chH + 80 > freeStageH) freeStageH = cy + chH + 80;
+            }
             final stage = AnimatedContainer(
               duration: const Duration(milliseconds: 180),
               curve: Curves.easeOut,
               width: availW,
-              constraints: const BoxConstraints(minHeight: 640),
+              constraints: BoxConstraints(minHeight: freeStageH),
               decoration: BoxDecoration(
                 color: parseCssColor(widget.page.doc.s('bg', '#ffffff'), Colors.white),
                 borderRadius: BorderRadius.circular(8),
@@ -292,15 +309,7 @@ class _CanvasAreaState extends State<CanvasArea> {
                 ],
               ),
               clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: widget.page.doc.children.isEmpty
-                    ? _buildEmptyDropZone(widget.page.doc.id, isPageRoot: true)
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: _buildChildrenList(widget.page.doc),
-                      ),
-              ),
+              child: _buildFreeStage(availW, freeStageH),
             );
             return SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -324,6 +333,345 @@ class _CanvasAreaState extends State<CanvasArea> {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+
+  double _snapFree(double v) => widget.showGuides ? (v / 8.0).round() * 8.0 : v.roundToDouble();
+
+  Widget _buildFreeStage(double stageW, double stageH) {
+    final t = widget.theme;
+    return DragTarget<DragPayload>(
+      onWillAcceptWithDetails: (_) => true,
+      onAcceptWithDetails: (details) {
+        final box = _freeStageKey.currentContext?.findRenderObject() as RenderBox?;
+        var x = 32.0;
+        var y = 32.0;
+        if (box != null) {
+          final local = box.globalToLocal(details.offset);
+          var itemW = 280.0;
+          if (details.data.paletteType != null) {
+            itemW = Catalog.defaultFreeSize(Catalog.create(details.data.paletteType!)).$1;
+          } else if (details.data.compId != null) {
+            final existing = widget.page.doc.find(details.data.compId!);
+            if (existing != null) {
+              itemW = existing.n('freeW', Catalog.defaultFreeSize(existing).$1);
+            }
+          }
+          final maxDropX = (stageW - itemW.clamp(48.0, stageW.clamp(48.0, 2400.0))).clamp(0.0, double.infinity);
+          x = _snapFree(local.dx.clamp(0.0, maxDropX)).clamp(0.0, maxDropX);
+          y = _snapFree(local.dy.clamp(0.0, (stageH - 40).clamp(0.0, double.infinity)));
+        }
+        widget.onDropFree?.call(details.data, x, y);
+      },
+      builder: (context, candidates, _) {
+        final draggingOver = candidates.isNotEmpty;
+        return SizedBox(
+          key: _freeStageKey,
+          width: stageW,
+          height: stageH,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (widget.showGuides || draggingOver)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _FreeGridPainter(
+                        color: (draggingOver ? t.accent : const Color(0xFF9CA3AF)).withValues(alpha: draggingOver ? 0.35 : 0.25),
+                      ),
+                    ),
+                  ),
+                ),
+              if (widget.page.doc.children.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: _buildEmptyDropZone(widget.page.doc.id, isPageRoot: true),
+                ),
+              for (final ch in widget.page.doc.children) _buildFreeformWrapper(ch, stageW, stageH),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFreeformWrapper(Comp c, double stageW, double stageH) {
+    final t = widget.theme;
+    final defSize = Catalog.defaultFreeSize(c);
+    final isActive = _freeActiveId == c.id;
+    final maxStageW = stageW.clamp(48.0, 2400.0);
+    final rawW = isActive ? _freeW : c.n('freeW', defSize.$1);
+    final w = rawW.clamp(48.0, maxStageW);
+    final maxStageX = (stageW - w).clamp(0.0, double.infinity);
+    final rawX = isActive ? _freeX : c.n('x', 24);
+    final x = rawX.clamp(0.0, maxStageX);
+    final y = isActive ? _freeY : c.n('y', 24);
+    final h = isActive ? _freeH : c.n('freeH', defSize.$2);
+    final isSel = widget.selectedId == c.id;
+    final isHov = _hoveredId == c.id;
+    final isLocked = _hasLockedAncestor(c.id);
+    final isHidden = c.p['hidden'] == true;
+
+    final body = CompRenderer(
+      comp: c,
+      theme: t,
+      showGuides: widget.showGuides,
+      editingId: _editingId,
+      editingPath: _editingPath,
+      inlineCtrl: _inlineCtrl,
+      inlineFocus: _inlineFocus,
+      onCommitInline: _commitInline,
+      onStartInlinePath: (comp, path) {
+        widget.onSelect(comp.id);
+        _startInlinePath(comp, path);
+      },
+      renderContainerChild: (child) => _buildCompWrapper(child),
+      renderEmptyContainer: (container) => _buildEmptyDropZone(container.id),
+      renderDropSlot: (parentId, idx) => _buildDropSlot(parentId, idx),
+    );
+
+    Widget resizeHandle({
+      required Alignment alignment,
+      required MouseCursor cursor,
+      required void Function(DragUpdateDetails d) onDrag,
+    }) {
+      return Align(
+        alignment: alignment,
+        child: Transform.translate(
+          offset: Offset(
+            alignment.x == 0 ? 0 : (alignment.x < 0 ? -5 : 5),
+            alignment.y == 0 ? 0 : (alignment.y < 0 ? -5 : 5),
+          ),
+          child: MouseRegion(
+            cursor: cursor,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (_) {
+                setState(() {
+                  _freeActiveId = c.id;
+                  _freeX = x;
+                  _freeY = y;
+                  _freeW = w;
+                  _freeH = h;
+                });
+                widget.onSelect(c.id);
+              },
+              onPanUpdate: (d) => setState(() => onDrag(d)),
+              onPanEnd: (_) {
+                final maxX = (stageW - 48.0).clamp(0.0, double.infinity);
+                final fx = _snapFree(_freeX).clamp(0.0, maxX);
+                final fy = _snapFree(_freeY).clamp(0.0, 4000.0);
+                final maxW = (stageW - fx).clamp(48.0, 2400.0);
+                final fw = _snapFree(_freeW).clamp(48.0, maxW);
+                final fh = _snapFree(_freeH).clamp(28.0, 2400.0);
+                setState(() => _freeActiveId = null);
+                widget.onUpdateFreeRect?.call(c.id, fx, fy, fw, fh);
+              },
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(3),
+                  border: Border.all(color: t.accent, width: 1.8),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 3,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Positioned(
+      left: x,
+      top: y,
+      width: w,
+      height: h,
+      child: MouseRegion(
+        cursor: (!isLocked && !isHidden && _editingId != c.id) ? SystemMouseCursors.move : MouseCursor.defer,
+        onEnter: (_) => setState(() => _hoveredId = c.id),
+        onExit: (_) {
+          if (_hoveredId == c.id) setState(() => _hoveredId = null);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (_editingId != null && _editingId != c.id) {
+              _commitInline();
+            }
+            if (_editingId != c.id) {
+              FocusManager.instance.primaryFocus?.unfocus();
+            }
+            widget.onSelect(c.id);
+          },
+          onDoubleTap: () {
+            if (isLocked || isHidden) return;
+            final path = _defaultInlinePath(c);
+            if (path != null) {
+              widget.onSelect(c.id);
+              _startInlinePath(c, path);
+            }
+          },
+          onSecondaryTapDown: (d) => _showCtxMenu(context, d.globalPosition, c),
+          onPanStart: (isLocked || isHidden || _editingId == c.id)
+              ? null
+              : (_) {
+                  setState(() {
+                    _freeActiveId = c.id;
+                    _freeX = x;
+                    _freeY = y;
+                    _freeW = w;
+                    _freeH = h;
+                  });
+                  widget.onSelect(c.id);
+                },
+          onPanUpdate: (isLocked || isHidden || _editingId == c.id)
+              ? null
+              : (d) {
+                  setState(() {
+                    final maxX = (stageW - _freeW).clamp(0.0, double.infinity);
+                    _freeX = (_freeX + d.delta.dx).clamp(0.0, maxX);
+                    _freeY = (_freeY + d.delta.dy).clamp(0.0, 4000.0);
+                  });
+                },
+          onPanEnd: (isLocked || isHidden || _editingId == c.id)
+              ? null
+              : (_) {
+                  final maxX = (stageW - w).clamp(0.0, double.infinity);
+                  final fx = _snapFree(_freeX).clamp(0.0, maxX);
+                  final fy = _snapFree(_freeY).clamp(0.0, 4000.0);
+                  setState(() => _freeActiveId = null);
+                  widget.onUpdateFreeRect?.call(c.id, fx, fy, w, h);
+                },
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: isSel
+                          ? t.accent
+                          : (isHov ? t.accent.withValues(alpha: 0.55) : Colors.transparent),
+                      width: isSel ? 2 : 1,
+                    ),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  clipBehavior: Clip.hardEdge,
+                  child: SingleChildScrollView(
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: isHidden ? Opacity(opacity: 0.35, child: body) : body,
+                  ),
+                ),
+              ),
+              if (isSel)
+                Positioned(
+                  top: -21,
+                  left: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: t.accent,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '${Catalog.labelOf(c.type)} · ${x.round()},${y.round()} · ${w.round()}×${h.round()}${isHidden ? ' · 已隐藏' : ''}${isLocked ? ' · 已锁定' : ''}',
+                      style: TextStyle(fontSize: 10.5, color: t.onAccent, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              if (isSel && !isLocked && !isHidden) ...[
+                resizeHandle(
+                  alignment: Alignment.topLeft,
+                  cursor: SystemMouseCursors.resizeUpLeftDownRight,
+                  onDrag: (d) {
+                    final rightEdge = (_freeX + _freeW).clamp(48.0, maxStageW);
+                    final bottomEdge = (_freeY + _freeH).clamp(28.0, 4000.0);
+                    final nextW = (_freeW - d.delta.dx).clamp(48.0, rightEdge);
+                    final nextH = (_freeH - d.delta.dy).clamp(28.0, bottomEdge);
+                    _freeX = rightEdge - nextW;
+                    _freeY = bottomEdge - nextH;
+                    _freeW = nextW;
+                    _freeH = nextH;
+                  },
+                ),
+                resizeHandle(
+                  alignment: Alignment.topCenter,
+                  cursor: SystemMouseCursors.resizeUpDown,
+                  onDrag: (d) {
+                    final bottomEdge = (_freeY + _freeH).clamp(28.0, 4000.0);
+                    final nextH = (_freeH - d.delta.dy).clamp(28.0, bottomEdge);
+                    _freeY = bottomEdge - nextH;
+                    _freeH = nextH;
+                  },
+                ),
+                resizeHandle(
+                  alignment: Alignment.topRight,
+                  cursor: SystemMouseCursors.resizeUpRightDownLeft,
+                  onDrag: (d) {
+                    final maxW = (stageW - _freeX).clamp(48.0, maxStageW);
+                    final bottomEdge = (_freeY + _freeH).clamp(28.0, 4000.0);
+                    final nextW = (_freeW + d.delta.dx).clamp(48.0, maxW);
+                    final nextH = (_freeH - d.delta.dy).clamp(28.0, bottomEdge);
+                    _freeW = nextW;
+                    _freeY = bottomEdge - nextH;
+                    _freeH = nextH;
+                  },
+                ),
+                resizeHandle(
+                  alignment: Alignment.centerRight,
+                  cursor: SystemMouseCursors.resizeLeftRight,
+                  onDrag: (d) {
+                    final maxW = (stageW - _freeX).clamp(48.0, maxStageW);
+                    _freeW = (_freeW + d.delta.dx).clamp(48.0, maxW);
+                  },
+                ),
+                resizeHandle(
+                  alignment: Alignment.bottomRight,
+                  cursor: SystemMouseCursors.resizeUpLeftDownRight,
+                  onDrag: (d) {
+                    final maxW = (stageW - _freeX).clamp(48.0, maxStageW);
+                    _freeW = (_freeW + d.delta.dx).clamp(48.0, maxW);
+                    _freeH = (_freeH + d.delta.dy).clamp(28.0, 2400.0);
+                  },
+                ),
+                resizeHandle(
+                  alignment: Alignment.bottomCenter,
+                  cursor: SystemMouseCursors.resizeUpDown,
+                  onDrag: (d) => _freeH = (_freeH + d.delta.dy).clamp(28.0, 2400.0),
+                ),
+                resizeHandle(
+                  alignment: Alignment.bottomLeft,
+                  cursor: SystemMouseCursors.resizeUpRightDownLeft,
+                  onDrag: (d) {
+                    final rightEdge = (_freeX + _freeW).clamp(48.0, maxStageW);
+                    final nextW = (_freeW - d.delta.dx).clamp(48.0, rightEdge);
+                    _freeX = rightEdge - nextW;
+                    _freeW = nextW;
+                    _freeH = (_freeH + d.delta.dy).clamp(28.0, 2400.0);
+                  },
+                ),
+                resizeHandle(
+                  alignment: Alignment.centerLeft,
+                  cursor: SystemMouseCursors.resizeLeftRight,
+                  onDrag: (d) {
+                    final rightEdge = (_freeX + _freeW).clamp(48.0, maxStageW);
+                    final nextW = (_freeW - d.delta.dx).clamp(48.0, rightEdge);
+                    _freeX = rightEdge - nextW;
+                    _freeW = nextW;
+                  },
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -1337,4 +1685,24 @@ class _PreviewSelectState extends State<_PreviewSelect> {
       ),
     );
   }
+}
+
+class _FreeGridPainter extends CustomPainter {
+  final Color color;
+
+  const _FreeGridPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    const step = 24.0;
+    for (double x = step; x < size.width; x += step) {
+      for (double y = step; y < size.height; y += step) {
+        canvas.drawCircle(Offset(x, y), 1.0, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _FreeGridPainter oldDelegate) => oldDelegate.color != color;
 }

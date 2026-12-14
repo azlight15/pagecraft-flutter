@@ -221,7 +221,20 @@ class Exporter {
   }
 
   static String pageHtml(PageModel page, Map<String, String> fmap, Map<String, String> assets) {
-    final body = page.doc.children.map((ch) => compHtml(ch, fmap, assets)).join('\n');
+    var maxBottom = 640.0;
+    final buf = StringBuffer();
+    for (final ch in page.doc.children) {
+      if (ch.p['hidden'] == true) continue;
+      final x = ch.n('x', 24);
+      final y = ch.n('y', 24);
+      final w = ch.n('freeW', 280);
+      final h = ch.n('freeH', 80);
+      if (y + h + 40 > maxBottom) maxBottom = y + h + 40;
+      buf.writeln(
+        '<div style="position:absolute;left:${_f2(x)}px;top:${_f2(y)}px;width:${_f2(w)}px;height:${_f2(h)}px;overflow:hidden;">${compHtml(ch, fmap, assets)}</div>',
+      );
+    }
+    final body = '<div class="pc-free-stage" style="position:relative;width:100%;min-height:${_f2(maxBottom)}px;">\n$buf</div>';
     final maxW = _cssVal(page.doc.s('maxWidth', '1080px'));
     final wrapCss = (maxW.isEmpty || maxW == '100%') ? '' : 'max-width:$maxW;margin:0 auto;';
     final desc = page.doc.s('description', '').trim();
@@ -235,7 +248,7 @@ class Exporter {
         'body{font-family:"MiSans",-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;'
         'color:#111827;background:${_cssVal(page.doc.s('bg', '#ffffff'))};font-size:16px;line-height:1.7}\n'
         '.pc-wrap{$wrapCss}\n'
-        '.pc-list li+li{margin-top:4px}\n'
+        '.pc-list li+li{margin-top:4px}.pc-free-stage{overflow-x:auto}\n'
         'img{max-width:100%}\n'
         '@media (max-width:640px){body{padding:12px}.pc-cols{flex-direction:column !important}}\n'
         '${page.doc.s('customCss', '').trim().isEmpty ? '' : '${page.doc.s('customCss', '').trim().replaceAll(RegExp(r'</style', caseSensitive: false), '&lt;/style')}\n'}'
